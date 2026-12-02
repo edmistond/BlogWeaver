@@ -72,6 +72,35 @@ public sealed class DraftService(IDocumentStore store, BlogRepository repo, Time
     }
 
     /// <summary>
+    /// Makes an independent copy of a draft to rework separately. The copy keeps the content and
+    /// frontmatter but not the link to a file, so it can never overwrite the original's post by
+    /// accident, and it starts with its own empty history.
+    /// </summary>
+    public async Task<Draft> DuplicateAsync(Draft source, CancellationToken ct = default)
+    {
+        var now = clock.GetLocalNow();
+        var title = string.IsNullOrWhiteSpace(source.Title) ? "Untitled (copy)" : $"{source.Title} (copy)";
+        var copy = new Draft
+        {
+            Id = Guid.CreateVersion7(),
+            Title = title,
+            Slug = Slug.From(title),
+            Date = source.Date,
+            Summary = source.Summary,
+            Tags = [.. source.Tags],
+            Permalink = source.Permalink,
+            Body = source.Body,
+            Status = DraftStatus.Draft,
+            CreatedAt = now,
+            RawFrontmatter = source.RawFrontmatter,
+            BodySeparator = source.BodySeparator,
+            NewLine = source.NewLine,
+        };
+        await SaveAsync(copy, ct: ct);
+        return copy;
+    }
+
+    /// <summary>
     /// Saves a draft and, when the snapshot policy calls for it, a revision alongside.
     /// Returns the revision that was created, if any.
     /// </summary>

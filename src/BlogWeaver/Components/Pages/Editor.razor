@@ -115,6 +115,7 @@ else
                         }
                     </dl>
                     <div class="panel-foot">
+                        <button class="button" title="Make a separate copy to rework. The copy is not linked to a file." @onclick="Duplicate">Duplicate</button>
                         @if (_confirmDelete)
                         {
                             <button class="button danger" @onclick="Delete">Move to trash</button>
@@ -518,6 +519,15 @@ else
         {
             Notify($"Could not read the file: {ex.Message}", warn: true);
         }
+    }
+
+    private async Task Duplicate()
+    {
+        _saveTimer?.Cancel();
+        await SaveNow();
+        var copy = await Drafts.DuplicateAsync(_draft!);
+        // A full load, because this page instance is bound to the draft it opened with.
+        Nav.NavigateTo($"drafts/{copy.Id}", forceLoad: true);
     }
 
     private async Task Delete()

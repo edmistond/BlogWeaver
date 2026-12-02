@@ -55,7 +55,7 @@
     {
         <table class="list">
             <thead>
-                <tr><th>Title</th><th>Status</th><th>File</th><th>Tags</th><th class="num">Words</th><th>Edited</th>@if (_trash) { <th></th> }</tr>
+                <tr><th>Title</th><th>Status</th><th>File</th><th>Tags</th><th class="num">Words</th><th>Edited</th><th></th></tr>
             </thead>
             <tbody>
                 @foreach (var row in Visible)
@@ -80,9 +80,13 @@
                         <td class="tags-cell">@string.Join(", ", row.Draft.Tags)</td>
                         <td class="num">@row.Words.ToString("N0")</td>
                         <td title="@Ui.Stamp(row.Draft.UpdatedAt)">@Ui.Ago(row.Draft.UpdatedAt)</td>
-                        @if (_trash)
+                        <td class="row-actions">
+                        @if (!_trash)
                         {
-                            <td class="row-actions">
+                            <button class="button small" title="Make a separate copy to rework" @onclick="() => Duplicate(row.Draft)">Duplicate</button>
+                        }
+                        else
+                        {
                                 <button class="button small" @onclick="() => Restore(row.Draft)">Restore</button>
                                 @if (_confirmPurge == row.Draft.Id)
                                 {
@@ -92,8 +96,8 @@
                                 {
                                     <button class="button small" @onclick="() => _confirmPurge = row.Draft.Id">Delete forever</button>
                                 }
-                            </td>
                         }
+                        </td>
                     </tr>
                 }
             </tbody>
@@ -134,6 +138,12 @@
     {
         var draft = await Drafts.CreateAsync();
         Nav.NavigateTo($"drafts/{draft.Id}");
+    }
+
+    private async Task Duplicate(Draft draft)
+    {
+        await Drafts.DuplicateAsync(draft);
+        await Load();
     }
 
     private Task ToggleTrash(ChangeEventArgs e)

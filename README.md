@@ -40,6 +40,8 @@ Moving to another machine: copy `blogweaver.db` from the data folder while the a
 - **Import** reads a post from the blog into a draft. **Export** writes it back. A post that is
   imported and exported without edits is byte-for-byte identical; when you change one frontmatter
   field only that line changes, and keys BlogWeaver does not know about are left alone.
+- **Duplicate** (drafts list or the Details panel) makes an independent copy to rework. The copy
+  has "(copy)" added to its title, is not linked to any file, and starts its own history.
 - **File status** on each draft compares it with its file, so edits made directly in the repo
   show up as "File changed" instead of being silently overwritten.
 - **Backups**: the database is copied into `backups/` in the data folder once a day while the app

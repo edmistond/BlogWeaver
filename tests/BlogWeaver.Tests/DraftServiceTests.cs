@@ -144,6 +144,34 @@ public sealed class DraftServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Duplicate_copies_content_but_not_the_file_link_or_history()
+    {
+        var original = await _drafts.ImportAsync("src/content/posts/2025/hello.md");
+        original.Body = "Reworked body.\n";
+        await _drafts.SaveAsync(original, RevisionReason.Manual, "v2");
+
+        var copy = await _drafts.DuplicateAsync(original);
+
+        Assert.NotEqual(original.Id, copy.Id);
+        Assert.Equal("Hello (copy)", copy.Title);
+        Assert.Equal("hello-copy", copy.Slug);
+        Assert.Equal("Reworked body.\n", copy.Body);
+        Assert.Equal(original.Tags, copy.Tags);
+        Assert.Equal(DraftStatus.Draft, copy.Status);
+        Assert.Null(copy.SourcePath);
+        Assert.Null(copy.SourceHash);
+        Assert.Equal(SyncState.Unlinked, _drafts.SyncStateOf(copy));
+        Assert.Single(await _drafts.RevisionsAsync(copy.Id));
+        Assert.EndsWith(Path.Combine("2025", "hello-copy.md"), _repo.SuggestPath(copy));
+
+        // The two are independent from here on.
+        copy.Body = "Copy only.\n";
+        await _drafts.SaveAsync(copy);
+        Assert.Equal("Reworked body.\n", (await _drafts.GetAsync(original.Id))!.Body);
+        Assert.Equal(2, (await _drafts.ListAsync()).Count);
+    }
+
+    [Fact]
     public async Task New_draft_exports_to_year_and_slug()
     {
         var draft = await _drafts.CreateAsync();
