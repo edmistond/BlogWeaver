@@ -1,0 +1,21 @@
+@inherits LayoutComponentBase
+
+<header class="site-bar">
+    <a class="brand" href="">BlogWeaver</a>
+    <nav>
+        <NavLink href="" Match="NavLinkMatch.All">Drafts</NavLink>
+        <NavLink href="import">Import</NavLink>
+        <NavLink href="tags">Tags</NavLink>
+        <NavLink href="settings">Settings</NavLink>
+    </nav>
+</header>
+
+<main class="site-main">
+    @Body
+</main>
+
+<div id="blazor-error-ui" data-nosnippet>
+    Something went wrong.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>

@@ -1,0 +1,55 @@
+@* Chips for the chosen tags plus an input that suggests known tags and accepts new ones. *@
+<div class="tag-picker">
+    @foreach (var tag in Tags)
+    {
+        <span class="chip">
+            @tag
+            <button type="button" title="Remove @tag" aria-label="Remove @tag" @onclick="() => Remove(tag)">×</button>
+        </span>
+    }
+    <input list="@_listId" placeholder="Add tag…" aria-label="Add tag" value="@_entry"
+           @oninput="OnInput" @onkeydown="OnKeyDown" @onblur="Commit" />
+    <datalist id="@_listId">
+        @foreach (var tag in Known.Where(k => !Tags.Contains(k)))
+        {
+            <option value="@tag"></option>
+        }
+    </datalist>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public List<string> Tags { get; set; } = [];
+    [Parameter] public IReadOnlyList<string> Known { get; set; } = [];
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private readonly string _listId = "tags-" + Guid.NewGuid().ToString("N")[..8];
+    private string _entry = "";
+
+    private async Task OnInput(ChangeEventArgs e)
+    {
+        _entry = e.Value?.ToString() ?? "";
+        // A comma finishes a tag; so does picking an exact suggestion.
+        if (_entry.EndsWith(',') || Known.Contains(_entry)) await Commit();
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await Commit();
+        else if (e.Key == "Backspace" && _entry.Length == 0 && Tags.Count > 0) await Remove(Tags[^1]);
+    }
+
+    private async Task Commit()
+    {
+        var tag = DraftService.NormalizeTag(_entry);
+        _entry = "";
+        if (tag.Length == 0 || Tags.Contains(tag)) return;
+        Tags.Add(tag);
+        await Changed.InvokeAsync();
+    }
+
+    private async Task Remove(string tag)
+    {
+        Tags.Remove(tag);
+        await Changed.InvokeAsync();
+    }
+}

@@ -1,0 +1,57 @@
+@* Line diff with unchanged stretches collapsed. *@
+@if (_lines.All(l => l.Kind == DiffKind.Same))
+{
+    <p class="muted">No differences.</p>
+}
+else
+{
+    <pre class="diff">@foreach (var row in _rows)
+{
+    if (row.Skipped > 0)
+    {
+        <span class="diff-skip">⋯ @row.Skipped unchanged @(row.Skipped == 1 ? "line" : "lines")</span>
+    }
+    else
+    {
+        <span class="diff-@(row.Line!.Kind.ToString().ToLowerInvariant())">@Prefix(row.Line.Kind)@row.Line.Text
+</span>
+    }
+}</pre>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Before { get; set; } = "";
+    [Parameter, EditorRequired] public string After { get; set; } = "";
+
+    private const int Context = 2;
+    private List<DiffLine> _lines = [];
+    private List<(DiffLine? Line, int Skipped)> _rows = [];
+
+    protected override void OnParametersSet()
+    {
+        _lines = LineDiff.Compute(Before, After);
+        _rows = [];
+
+        var keep = new bool[_lines.Count];
+        for (var i = 0; i < _lines.Count; i++)
+        {
+            if (_lines[i].Kind == DiffKind.Same) continue;
+            for (var j = Math.Max(0, i - Context); j <= Math.Min(_lines.Count - 1, i + Context); j++) keep[j] = true;
+        }
+
+        var skipped = 0;
+        for (var i = 0; i < _lines.Count; i++)
+        {
+            if (keep[i])
+            {
+                if (skipped > 0) _rows.Add((null, skipped));
+                skipped = 0;
+                _rows.Add((_lines[i], 0));
+            }
+            else skipped++;
+        }
+        if (skipped > 0) _rows.Add((null, skipped));
+    }
+
+    private static string Prefix(DiffKind kind) => kind switch { DiffKind.Added => "+ ", DiffKind.Removed => "− ", _ => "  " };
+}

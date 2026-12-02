@@ -1,0 +1,90 @@
+@page "/settings"
+@using Microsoft.Extensions.Options
+@inject IOptions<StorageOptions> Storage
+@inject IOptions<BlogOptions> Blog
+@inject BlogRepository Repo
+@inject BackupService Backups
+
+<PageTitle>Settings · BlogWeaver</PageTitle>
+
+<div class="page narrow">
+    <div class="page-head"><h1>Settings</h1></div>
+
+    <p class="muted">
+        These values come from <code>appsettings.json</code>. To change them on one machine without touching the
+        committed file, put the same keys in <code>appsettings.Local.json</code> beside it and restart.
+    </p>
+
+    <h2>Blog</h2>
+    <dl class="facts">
+        <dt>Repo root</dt>
+        <dd><code>@(Repo.IsConfigured ? Repo.RepoRoot : "not set")</code></dd>
+        <dt>Posts folder</dt>
+        <dd>
+            <code>@(Repo.IsConfigured ? Repo.ContentRoot : "not set")</code>
+            <span class="badge @(Repo.Exists ? "good" : "warn")">@(Repo.Exists ? "Found" : "Not found")</span>
+        </dd>
+    </dl>
+
+    <h2>Storage</h2>
+    <dl class="facts">
+        <dt>Database</dt>
+        <dd><code>@Storage.Value.DatabasePath</code> @(_dbSize)</dd>
+        <dt>Backups</dt>
+        <dd><code>@Backups.BackupDir</code> · keeps the newest @Storage.Value.BackupsToKeep</dd>
+    </dl>
+
+    <div class="page-head">
+        <h2>Backups</h2>
+        <div class="actions"><button class="button" disabled="@_busy" @onclick="BackupNow">Back up now</button></div>
+    </div>
+    <p class="muted">A copy of the database is made once a day while the app is running. To restore one, stop the app and copy it over the database file.</p>
+    @if (_error is not null)
+    {
+        <p class="banner warn">@_error</p>
+    }
+    @if (_backups.Count == 0)
+    {
+        <div class="empty"><p>No backups yet.</p></div>
+    }
+    else
+    {
+        <table class="list">
+            <thead><tr><th>File</th><th>Made</th><th class="num">Size</th></tr></thead>
+            <tbody>
+                @foreach (var file in _backups)
+                {
+                    <tr><td><code>@file.Name</code></td><td>@Ui.Stamp(file.LastWriteTime)</td><td class="num">@Size(file.Length)</td></tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<FileInfo> _backups = [];
+    private string _dbSize = "";
+    private bool _busy;
+    private string? _error;
+
+    protected override void OnInitialized() => Refresh();
+
+    private void Refresh()
+    {
+        _backups = Backups.List();
+        var db = new FileInfo(Storage.Value.DatabasePath);
+        _dbSize = db.Exists ? $"· {Size(db.Length)}" : "· not created yet";
+    }
+
+    private async Task BackupNow()
+    {
+        _busy = true;
+        _error = null;
+        try { await Backups.BackupNowAsync(); }
+        catch (Exception ex) { _error = $"Backup failed: {ex.Message}"; }
+        _busy = false;
+        Refresh();
+    }
+
+    private static string Size(long bytes) => bytes < 1024 * 1024 ? $"{bytes / 1024.0:N0} KB" : $"{bytes / 1024.0 / 1024.0:N1} MB";
+}

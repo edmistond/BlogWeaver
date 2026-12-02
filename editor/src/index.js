@@ -1,0 +1,180 @@
+// Markdown editor for BlogWeaver. Built with `npm run build` into wwwroot/editor/editor.js,
+// which is committed so the app needs neither Node nor a CDN at runtime.
+import { EditorView, keymap, drawSelection, placeholder } from "@codemirror/view";
+import { EditorState, EditorSelection } from "@codemirror/state";
+import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { markdown, markdownLanguage, markdownKeymap } from "@codemirror/lang-markdown";
+import { syntaxHighlighting, indentOnInput } from "@codemirror/language";
+import { search, searchKeymap } from "@codemirror/search";
+import { classHighlighter } from "@lezer/highlight";
+import hljs from "highlight.js/lib/common";
+
+const PUSH_DELAY_MS = 250;
+const RETRY_DELAY_MS = 2000;
+
+const bufferKey = (draftId) => `blogweaver:buffer:${draftId}`;
+
+/** Unsaved text left behind by a dropped connection or closed tab, or null. */
+export function readBuffer(draftId) {
+  try {
+    return JSON.parse(localStorage.getItem(bufferKey(draftId)));
+  } catch {
+    return null;
+  }
+}
+
+export function clearBuffer(draftId) {
+  localStorage.removeItem(bufferKey(draftId));
+}
+
+function renderPreview(el, html) {
+  el.innerHTML = html;
+  el.querySelectorAll("pre code").forEach((block) => hljs.highlightElement(block));
+}
+
+/** Wraps the selection in markers (bold, italic), or removes them if already there. */
+function toggleWrap(marker) {
+  return (view) => {
+    view.dispatch(
+      view.state.changeByRange((range) => {
+        const text = view.state.sliceDoc(range.from, range.to);
+        const n = marker.length;
+        if (text.length >= 2 * n && text.startsWith(marker) && text.endsWith(marker)) {
+          const inner = text.slice(n, -n);
+          return {
+            changes: { from: range.from, to: range.to, insert: inner },
+            range: EditorSelection.range(range.from, range.from + inner.length),
+          };
+        }
+        return {
+          changes: { from: range.from, to: range.to, insert: marker + text + marker },
+          range: range.empty
+            ? EditorSelection.cursor(range.from + n)
+            : EditorSelection.range(range.from, range.to + 2 * n),
+        };
+      }),
+    );
+    return true;
+  };
+}
+
+function insertLink(view) {
+  view.dispatch(
+    view.state.changeByRange((range) => {
+      const text = view.state.sliceDoc(range.from, range.to);
+      const insert = `[${text}]()`;
+      return {
+        changes: { from: range.from, to: range.to, insert },
+        range: EditorSelection.cursor(range.from + insert.length - 1),
+      };
+    }),
+  );
+  return true;
+}
+
+/**
+ * Mounts the editor. `dotnet` must expose OnEditorChanged(text, seq) returning preview HTML.
+ * Every change is written to localStorage straight away and pushed to the server shortly after;
+ * the buffer is cleared once the server confirms it saved that same change.
+ */
+export function createEditor(host, preview, dotnet, options) {
+  const key = bufferKey(options.draftId);
+  let seq = 0;
+  let timer = null;
+  let silent = false;
+  let destroyed = false;
+
+  const push = async () => {
+    if (destroyed) return;
+    const sent = seq;
+    try {
+      const html = await dotnet.invokeMethodAsync("OnEditorChanged", view.state.doc.toString(), sent);
+      if (sent === seq && !destroyed) renderPreview(preview, html);
+    } catch {
+      // Connection is down. The buffer has the text; keep trying until it comes back.
+      if (!destroyed && sent === seq) timer = setTimeout(push, RETRY_DELAY_MS);
+    }
+  };
+
+  const onChange = EditorView.updateListener.of((update) => {
+    if (!update.docChanged || silent) return;
+    seq += 1;
+    try {
+      localStorage.setItem(key, JSON.stringify({ text: update.state.doc.toString(), at: Date.now() }));
+    } catch {
+      // Storage full or unavailable; the server save still happens.
+    }
+    clearTimeout(timer);
+    timer = setTimeout(push, PUSH_DELAY_MS);
+  });
+
+  const view = new EditorView({
+    parent: host,
+    state: EditorState.create({
+      doc: options.text ?? "",
+      extensions: [
+        history(),
+        drawSelection(),
+        indentOnInput(),
+        EditorView.lineWrapping,
+        EditorView.contentAttributes.of({ spellcheck: "true", autocapitalize: "sentences" }),
+        markdown({ base: markdownLanguage }),
+        syntaxHighlighting(classHighlighter),
+        search({ top: true }),
+        placeholder("Start writing…"),
+        keymap.of([
+          { key: "Mod-b", run: toggleWrap("**") },
+          { key: "Mod-i", run: toggleWrap("_") },
+          { key: "Mod-k", run: insertLink },
+          ...markdownKeymap,
+          ...searchKeymap,
+          ...historyKeymap,
+          ...defaultKeymap,
+          indentWithTab,
+        ]),
+        onChange,
+      ],
+    }),
+  });
+
+  // Keep the preview roughly alongside the text being edited.
+  const scroller = view.scrollDOM;
+  const previewScroller = preview.closest("[data-preview-scroll]") ?? preview;
+  const syncScroll = () => {
+    const range = scroller.scrollHeight - scroller.clientHeight;
+    const ratio = range > 0 ? scroller.scrollTop / range : 0;
+    previewScroller.scrollTop = ratio * (previewScroller.scrollHeight - previewScroller.clientHeight);
+  };
+  scroller.addEventListener("scroll", syncScroll, { passive: true });
+
+  renderPreview(preview, options.html ?? "");
+
+  return {
+    /** Replaces the whole document from the server side (restore, re-import). */
+    setText(text, html) {
+      silent = true;
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+      silent = false;
+      clearTimeout(timer);
+      localStorage.removeItem(key);
+      renderPreview(preview, html);
+    },
+    /** Replaces the document as if typed, so it is pushed and saved like any other edit. */
+    applyText(text) {
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+    },
+    /** The server saved everything up to `savedSeq`. */
+    markSaved(savedSeq) {
+      if (savedSeq === seq) localStorage.removeItem(key);
+    },
+    focus() {
+      view.focus();
+    },
+    destroy() {
+      destroyed = true;
+      clearTimeout(timer);
+      scroller.removeEventListener("scroll", syncScroll);
+      view.destroy();
+    },
+  };
+}

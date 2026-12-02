@@ -1,0 +1,101 @@
+@page "/import"
+@inject DraftService Drafts
+@inject BlogRepository Repo
+@inject NavigationManager Nav
+
+<PageTitle>Import · BlogWeaver</PageTitle>
+
+<div class="page">
+    <div class="page-head">
+        <h1>Import from the blog</h1>
+    </div>
+
+    @if (!Repo.IsConfigured)
+    {
+        <div class="empty"><p>No blog repo is configured. Set <code>Blog:RepoRoot</code> and <code>Blog:ContentDir</code> in the settings file, then restart.</p></div>
+    }
+    else if (!Repo.Exists)
+    {
+        <div class="empty"><p>The posts folder was not found at <code>@Repo.ContentRoot</code>. Check the settings file.</p></div>
+    }
+    else
+    {
+        <p class="muted">Posts in <code>@Repo.ContentRoot</code>. Importing makes an editable copy here; the file is only changed when you export.</p>
+        @if (_error is not null)
+        {
+            <p class="banner warn">@_error</p>
+        }
+        <div class="filters">
+            <input type="search" placeholder="Filter posts…" aria-label="Filter posts" @bind="_search" @bind:event="oninput" />
+        </div>
+        <table class="list">
+            <thead><tr><th>Title</th><th>Date</th><th>Tags</th><th>Here</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var row in Visible)
+                {
+                    <tr>
+                        <td class="title-cell">@(row.Post.Title.Length > 0 ? row.Post.Title : "(no title)")<div class="path">@row.Post.RelativePath</div></td>
+                        <td>@(row.Post.Date is { Length: >= 10 } d ? d[..10] : row.Post.Date)</td>
+                        <td class="tags-cell">@string.Join(", ", row.Post.Tags)</td>
+                        <td>
+                            @if (row.Draft is null)
+                            {
+                                <span class="badge muted">Not imported</span>
+                            }
+                            else
+                            {
+                                <span class="badge @Ui.Tone(row.Sync)">@Ui.Label(row.Sync)</span>
+                            }
+                        </td>
+                        <td class="row-actions">
+                            @if (row.Draft is null)
+                            {
+                                <button class="button small" @onclick="() => DoImport(row.Post)">Import</button>
+                            }
+                            else
+                            {
+                                <a class="button small" href="drafts/@row.Draft.Id">Open draft</a>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+@code {
+    private sealed record Row(RepoPost Post, Draft? Draft, SyncState Sync);
+
+    private List<Row> _rows = [];
+    private string _search = "";
+    private string? _error;
+
+    private IEnumerable<Row> Visible => _rows.Where(r => _search.Length == 0
+        || r.Post.Title.Contains(_search, StringComparison.OrdinalIgnoreCase)
+        || r.Post.RelativePath.Contains(_search, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Repo.Exists) return;
+        var bySource = (await Drafts.ListAsync()).Where(d => d.SourcePath is not null).ToLookup(d => d.SourcePath!);
+        _rows = Repo.ListPosts().Select(p =>
+        {
+            var draft = bySource[p.RelativePath].FirstOrDefault();
+            return new Row(p, draft, draft is null ? SyncState.Unlinked : Drafts.SyncStateOf(draft));
+        }).ToList();
+    }
+
+    private async Task DoImport(RepoPost post)
+    {
+        try
+        {
+            var draft = await Drafts.ImportAsync(post.RelativePath);
+            Nav.NavigateTo($"drafts/{draft.Id}");
+        }
+        catch (IOException ex)
+        {
+            _error = $"Could not import {post.RelativePath}: {ex.Message}";
+        }
+    }
+}

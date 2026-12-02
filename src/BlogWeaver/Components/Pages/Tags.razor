@@ -1,0 +1,97 @@
+@page "/tags"
+@inject DraftService Drafts
+@inject BlogRepository Repo
+
+<PageTitle>Tags · BlogWeaver</PageTitle>
+
+<div class="page narrow">
+    <div class="page-head">
+        <h1>Tags</h1>
+        <div class="actions">
+            @if (Repo.Exists)
+            {
+                <button class="button" @onclick="Rescan">Rescan the blog</button>
+            }
+        </div>
+    </div>
+
+    <p class="muted">Tags offered while editing. They were seeded from the blog's posts; new ones are added as you use them.</p>
+    @if (_message is not null)
+    {
+        <p class="banner">@_message</p>
+    }
+
+    <form class="filters" @onsubmit="Add">
+        <input placeholder="New tag" aria-label="New tag" @bind="_newTag" />
+        <button class="button" type="submit">Add</button>
+    </form>
+
+    @if (_tags.Count == 0)
+    {
+        <div class="empty"><p>No tags yet.</p></div>
+    }
+    else
+    {
+        <table class="list">
+            <thead><tr><th>Tag</th><th class="num">Drafts</th><th class="num">Blog posts</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var tag in _tags)
+                {
+                    var inDrafts = _draftCounts.GetValueOrDefault(tag);
+                    var inPosts = _postCounts.GetValueOrDefault(tag);
+                    <tr>
+                        <td>@tag</td>
+                        <td class="num">@inDrafts</td>
+                        <td class="num">@inPosts</td>
+                        <td class="row-actions">
+                            <button class="button small" title="Stop suggesting this tag. Posts and drafts that use it are not changed."
+                                    @onclick="() => Remove(tag)">Forget</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+@code {
+    private List<string> _tags = [];
+    private Dictionary<string, int> _draftCounts = [];
+    private Dictionary<string, int> _postCounts = [];
+    private string _newTag = "";
+    private string? _message;
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private async Task Load()
+    {
+        _tags = await Drafts.TagsAsync();
+        _draftCounts = Count((await Drafts.ListAsync()).SelectMany(d => d.Tags));
+        _postCounts = Count(Repo.ListPosts().SelectMany(p => p.Tags));
+    }
+
+    private static Dictionary<string, int> Count(IEnumerable<string> tags) =>
+        tags.GroupBy(t => t).ToDictionary(g => g.Key, g => g.Count());
+
+    private async Task Add()
+    {
+        await Drafts.EnsureTagsAsync([_newTag]);
+        _newTag = "";
+        _message = null;
+        await Load();
+    }
+
+    private async Task Remove(string tag)
+    {
+        await Drafts.DeleteTagAsync(tag);
+        _message = null;
+        await Load();
+    }
+
+    private async Task Rescan()
+    {
+        var added = await Drafts.SeedTagsFromRepoAsync();
+        _message = added == 0 ? "No new tags found in the blog." : $"Added {added} tag{(added == 1 ? "" : "s")} from the blog.";
+        await Load();
+    }
+}

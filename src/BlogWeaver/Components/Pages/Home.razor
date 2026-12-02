@@ -1,0 +1,156 @@
+@page "/"
+@inject DraftService Drafts
+@inject NavigationManager Nav
+
+<PageTitle>Drafts · BlogWeaver</PageTitle>
+
+<div class="page">
+    <div class="page-head">
+        <h1>@(_trash ? "Trash" : "Drafts")</h1>
+        <div class="actions">
+            <a class="button" href="import">Import a post</a>
+            <button class="button primary" @onclick="NewDraft">New draft</button>
+        </div>
+    </div>
+
+    <div class="filters">
+        <input type="search" placeholder="Search titles and text…" aria-label="Search drafts" @bind="_search" @bind:event="oninput" />
+        <select aria-label="Status" @bind="_status">
+            <option value="">Any status</option>
+            <option value="Draft">Draft</option>
+            <option value="Ready">Ready</option>
+        </select>
+        <select aria-label="Tag" @bind="_tag">
+            <option value="">Any tag</option>
+            @foreach (var tag in _rows.SelectMany(r => r.Draft.Tags).Distinct().Order())
+            {
+                <option value="@tag">@tag</option>
+            }
+        </select>
+        <label class="check"><input type="checkbox" checked="@_trash" @onchange="ToggleTrash" /> Trash</label>
+    </div>
+
+    @if (_loading)
+    {
+        <p class="muted">Loading…</p>
+    }
+    else if (_rows.Count == 0)
+    {
+        <div class="empty">
+            @if (_trash)
+            {
+                <p>The trash is empty.</p>
+            }
+            else
+            {
+                <p>No drafts yet. Start a new one, or import a post from the blog to revise it.</p>
+            }
+        </div>
+    }
+    else if (!Visible.Any())
+    {
+        <div class="empty"><p>Nothing matches those filters.</p></div>
+    }
+    else
+    {
+        <table class="list">
+            <thead>
+                <tr><th>Title</th><th>Status</th><th>File</th><th>Tags</th><th class="num">Words</th><th>Edited</th>@if (_trash) { <th></th> }</tr>
+            </thead>
+            <tbody>
+                @foreach (var row in Visible)
+                {
+                    <tr>
+                        <td class="title-cell">
+                            @if (_trash)
+                            {
+                                @Ui.TitleOf(row.Draft)
+                            }
+                            else
+                            {
+                                <a href="drafts/@row.Draft.Id">@Ui.TitleOf(row.Draft)</a>
+                            }
+                            @if (row.Draft.SourcePath is { } path)
+                            {
+                                <div class="path">@path</div>
+                            }
+                        </td>
+                        <td><span class="badge @(row.Draft.Status == DraftStatus.Ready ? "good" : "muted")">@row.Draft.Status</span></td>
+                        <td><span class="badge @Ui.Tone(row.Sync)">@Ui.Label(row.Sync)</span></td>
+                        <td class="tags-cell">@string.Join(", ", row.Draft.Tags)</td>
+                        <td class="num">@row.Words.ToString("N0")</td>
+                        <td title="@Ui.Stamp(row.Draft.UpdatedAt)">@Ui.Ago(row.Draft.UpdatedAt)</td>
+                        @if (_trash)
+                        {
+                            <td class="row-actions">
+                                <button class="button small" @onclick="() => Restore(row.Draft)">Restore</button>
+                                @if (_confirmPurge == row.Draft.Id)
+                                {
+                                    <button class="button small danger" @onclick="() => Purge(row.Draft)">Really delete</button>
+                                }
+                                else
+                                {
+                                    <button class="button small" @onclick="() => _confirmPurge = row.Draft.Id">Delete forever</button>
+                                }
+                            </td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+@code {
+    private sealed record Row(Draft Draft, SyncState Sync, int Words);
+
+    private List<Row> _rows = [];
+    private bool _loading = true;
+    private bool _trash;
+    private string _search = "";
+    private string _status = "";
+    private string _tag = "";
+    private Guid? _confirmPurge;
+
+    private IEnumerable<Row> Visible => _rows.Where(r =>
+        (_status.Length == 0 || r.Draft.Status.ToString() == _status)
+        && (_tag.Length == 0 || r.Draft.Tags.Contains(_tag))
+        && (_search.Length == 0
+            || r.Draft.Title.Contains(_search, StringComparison.OrdinalIgnoreCase)
+            || r.Draft.Body.Contains(_search, StringComparison.OrdinalIgnoreCase)));
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private async Task Load()
+    {
+        _loading = true;
+        var drafts = _trash ? await Drafts.ListDeletedAsync() : await Drafts.ListAsync();
+        _rows = drafts.Select(d => new Row(d, Drafts.SyncStateOf(d), PostFile.CountWords(d.Body))).ToList();
+        _confirmPurge = null;
+        _loading = false;
+    }
+
+    private async Task NewDraft()
+    {
+        var draft = await Drafts.CreateAsync();
+        Nav.NavigateTo($"drafts/{draft.Id}");
+    }
+
+    private Task ToggleTrash(ChangeEventArgs e)
+    {
+        _trash = e.Value is true;
+        return Load();
+    }
+
+    private async Task Restore(Draft draft)
+    {
+        await Drafts.UndeleteAsync(draft.Id);
+        await Load();
+    }
+
+    private async Task Purge(Draft draft)
+    {
+        await Drafts.PurgeAsync(draft.Id);
+        await Load();
+    }
+}

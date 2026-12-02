@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/BlogWeaver/BlogWeaver.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/BlogWeaver.Tests/BlogWeaver.Tests.csproj" />
+  </Folder>
+</Solution>
