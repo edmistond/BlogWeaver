@@ -54,6 +54,7 @@ public enum RevisionReason
     BeforeImport,
     BeforeRestore,
     Imported,
+    BeforeTool,
 }
 
 /// <summary>A point-in-time copy of a draft's content.</summary>

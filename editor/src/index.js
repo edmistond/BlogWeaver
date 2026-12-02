@@ -159,7 +159,11 @@ export function createEditor(host, preview, dotnet, options) {
       localStorage.removeItem(key);
       renderPreview(preview, html);
     },
-    /** Replaces the document as if typed, so it is pushed and saved like any other edit. */
+    /** The text as it is right now, which the server may not have been sent yet. */
+    getText() {
+      return view.state.doc.toString();
+    },
+    /** Replaces the document as if typed,so it is pushed and saved like any other edit. */
     applyText(text) {
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
     },

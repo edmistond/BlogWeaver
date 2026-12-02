@@ -45,6 +45,7 @@ public static class Ui
         RevisionReason.BeforeImport => "Before re-import",
         RevisionReason.BeforeRestore => "Before restore",
         RevisionReason.Imported => "Imported",
+        RevisionReason.BeforeTool => "Before a tool ran",
         _ => reason.ToString(),
     };
 

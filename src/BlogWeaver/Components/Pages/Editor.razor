@@ -33,6 +33,7 @@ else
             </div>
             <button class="button @(_panel == Panel.Details ? "on" : "")" @onclick="() => Toggle(Panel.Details)">Details</button>
             <button class="button @(_panel == Panel.History ? "on" : "")" @onclick="() => Toggle(Panel.History)">History</button>
+            <button class="button @(_panel == Panel.Tools ? "on" : "")" @onclick="() => Toggle(Panel.Tools)">Tools</button>
             <button class="button primary" @onclick="() => Toggle(Panel.Export)">Export…</button>
         </div>
 
@@ -169,6 +170,16 @@ else
                     }
                 </aside>
             }
+            else if (_panel == Panel.Tools)
+            {
+                <aside class="side-panel" aria-label="Tools">
+                    <h2>Tools</h2>
+                    <div class="field">
+                        <button class="button" disabled="@(_editor is null)" @onclick="RenumberFootnotes">Renumber footnotes</button>
+                    </div>
+                    <p class="hint">Numbers footnotes in the order they are first referenced, and moves the footnote text to the end of the draft in that order.</p>
+                </aside>
+            }
             else if (_panel == Panel.Export)
             {
                 <aside class="side-panel wide" aria-label="Export">
@@ -238,7 +249,7 @@ else
 }
 
 @code {
-    private enum Panel { None, Details, History, Export }
+    private enum Panel { None, Details, History, Tools, Export }
     private enum SaveState { Saved, Unsaved, Saving, Failed }
     private sealed record Buffer(string Text, DateTimeOffset At);
     private sealed class BufferDto { public string? Text { get; set; } public long At { get; set; } }
@@ -536,6 +547,37 @@ else
         await SaveNow();
         await Drafts.DeleteAsync(_draft!.Id);
         Nav.NavigateTo("");
+    }
+
+    // ---------- Tools ----------
+
+    private async Task RenumberFootnotes()
+    {
+        if (_editor is null) return;
+        try
+        {
+            // Ask the editor, because the last few keystrokes may not have been pushed here yet.
+            var text = await _editor.InvokeAsync<string>("getText");
+            var result = Footnotes.Renumber(text);
+            var warnings = string.Join(" ", result.Warnings);
+            if (result.Text == text)
+            {
+                Notify(result.Count == 0 ? "This draft has no footnotes." : $"Footnotes are already in order. {warnings}".TrimEnd(), warn: warnings.Length > 0);
+                return;
+            }
+
+            if (_draft!.Body != text)
+            {
+                _draft.Body = text;
+                _dirty = true;
+            }
+            _saveTimer?.Cancel();
+            await SaveNow(RevisionReason.BeforeTool, "Before renumbering footnotes");
+            // Applied as an edit, so it can be undone in the editor and is saved like typing.
+            await _editor.InvokeVoidAsync("applyText", result.Text);
+            Notify($"Renumbered {result.Count} {(result.Count == 1 ? "footnote" : "footnotes")}. The draft as it was is in History. {warnings}".TrimEnd(), warn: warnings.Length > 0);
+        }
+        catch (JSDisconnectedException) { }
     }
 
     private void Notify(string message, bool warn = false)
