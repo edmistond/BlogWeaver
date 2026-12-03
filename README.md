@@ -15,7 +15,13 @@ Then open <http://localhost:5257>.
 
 ## Settings
 
-Everything machine-specific lives in `src/BlogWeaver/appsettings.json`:
+Machine-specific paths live in `src/BlogWeaver/appsettings.Local.json`, which is ignored by git so
+they never end up in the repository. Create it from the example before the first run:
+
+```sh
+cp src/BlogWeaver/appsettings.Local.example.json src/BlogWeaver/appsettings.Local.json
+```
+
 
 | Key | Meaning |
 | --- | --- |
@@ -24,9 +30,9 @@ Everything machine-specific lives in `src/BlogWeaver/appsettings.json`:
 | `Blog:RepoRoot` | The blog's git checkout. |
 | `Blog:ContentDir` | Posts folder inside the checkout. |
 
-To use different values on one machine (the Windows desktop, say), put the same keys in
-`src/BlogWeaver/appsettings.Local.json`. That file is ignored by git. Environment variables work
-too, for example `BLOGWEAVER_Storage__DataDir`.
+Each machine has its own `appsettings.Local.json`. Settings that are not machine-specific, such as
+`Storage:BackupsToKeep`, have defaults in `src/BlogWeaver/appsettings.json`. Environment variables
+work too, for example `BLOGWEAVER_Storage__DataDir`.
 
 Moving to another machine: copy `blogweaver.db` from the data folder while the app is stopped.
 

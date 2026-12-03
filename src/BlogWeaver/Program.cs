@@ -16,7 +16,7 @@ var storage = builder.Configuration.GetSection(StorageOptions.Section).Get<Stora
 if (string.IsNullOrWhiteSpace(storage.DataDir))
 {
     throw new InvalidOperationException(
-        "Storage:DataDir is not set. Add it to appsettings.json or appsettings.Local.json.");
+        "Storage:DataDir is not set. Copy appsettings.Local.example.json to appsettings.Local.json and set it there.");
 }
 Directory.CreateDirectory(storage.ResolvedDataDir);
 
