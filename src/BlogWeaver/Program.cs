@@ -26,6 +26,7 @@ builder.Services.AddFisher(options => FisherSetup.Configure(options, storage.Dat
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<BlogRepository>();
 builder.Services.AddSingleton<DraftService>();
+builder.Services.AddSingleton<DictionaryService>();
 builder.Services.AddSingleton<MarkdownRenderer>();
 builder.Services.AddSingleton<BackupService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<BackupService>());

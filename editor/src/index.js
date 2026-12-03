@@ -1,13 +1,14 @@
 // Markdown editor for BlogWeaver. Built with `npm run build` into wwwroot/editor/editor.js,
 // which is committed so the app needs neither Node nor a CDN at runtime.
 import { EditorView, keymap, drawSelection, placeholder } from "@codemirror/view";
-import { EditorState, EditorSelection } from "@codemirror/state";
+import { EditorState, EditorSelection, Compartment } from "@codemirror/state";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { markdown, markdownLanguage, markdownKeymap } from "@codemirror/lang-markdown";
 import { syntaxHighlighting, indentOnInput } from "@codemirror/language";
 import { search, searchKeymap } from "@codemirror/search";
 import { classHighlighter } from "@lezer/highlight";
 import hljs from "highlight.js/lib/common";
+import { proofreading, setDictionary } from "./proofread.js";
 
 const PUSH_DELAY_MS = 250;
 const RETRY_DELAY_MS = 2000;
@@ -108,6 +109,12 @@ export function createEditor(host, preview, dotnet, options) {
     timer = setTimeout(push, PUSH_DELAY_MS);
   });
 
+  // The browser's own spellcheck stays on until Harper is ready, then steps aside so words are
+  // not underlined twice. If Harper cannot load, the browser's spellcheck simply stays.
+  const nativeSpellcheck = new Compartment();
+  const contentAttrs = (spellcheck) =>
+    EditorView.contentAttributes.of({ spellcheck: String(spellcheck), autocapitalize: "sentences" });
+
   const view = new EditorView({
     parent: host,
     state: EditorState.create({
@@ -117,7 +124,13 @@ export function createEditor(host, preview, dotnet, options) {
         drawSelection(),
         indentOnInput(),
         EditorView.lineWrapping,
-        EditorView.contentAttributes.of({ spellcheck: "true", autocapitalize: "sentences" }),
+        nativeSpellcheck.of(contentAttrs(true)),
+        proofreading({
+          dictionary: options.dictionary ?? [],
+          isActive: () => !destroyed,
+          onReady: () => view.dispatch({ effects: nativeSpellcheck.reconfigure(contentAttrs(false)) }),
+          onAddWord: (word) => dotnet.invokeMethodAsync("OnAddToDictionary", word),
+        }),
         markdown({ base: markdownLanguage }),
         syntaxHighlighting(classHighlighter),
         search({ top: true }),
@@ -166,6 +179,10 @@ export function createEditor(host, preview, dotnet, options) {
     /** Replaces the document as if typed,so it is pushed and saved like any other edit. */
     applyText(text) {
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+    },
+    /** Replaces the proofreader's personal dictionary (a word was removed) and re-checks. */
+    setDictionary(words) {
+      return setDictionary(view, words);
     },
     /** The server saved everything up to `savedSeq`. */
     markSaved(savedSeq) {

@@ -291,6 +291,16 @@ summary { cursor: pointer; font-size: 0.9rem; }
 .pane-edit .cm-panels { background: var(--surface-2); color: var(--text); border-color: var(--line); }
 .pane-edit .cm-panels input, .pane-edit .cm-panels button { font: inherit; }
 
+/* Proofreading (Harper) */
+.pane-edit .cm-tooltip { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.18); font: 13px/1.4 var(--font-ui); overflow: hidden; }
+.pane-edit .cm-diagnostic { padding: 0.5rem 0.7rem; border-left-width: 3px; max-width: 26rem; }
+.pane-edit .cm-diagnostic-error { border-left-color: var(--danger); }
+.pane-edit .cm-diagnostic-warning { border-left-color: var(--warn); }
+.pane-edit .cm-diagnosticText { display: block; margin-bottom: 0.4rem; }
+.pane-edit .cm-diagnosticAction { font: inherit; margin: 0 0.3rem 0.3rem 0; padding: 0.15rem 0.5rem; border: 1px solid var(--line); border-radius: 4px; background: var(--surface-2); color: var(--text); cursor: pointer; }
+.pane-edit .cm-diagnosticAction:hover { border-color: var(--accent); }
+.pane-edit .cm-diagnosticSource { color: var(--muted); font-size: 0.85em; opacity: 1; }
+
 .tok-heading { font-weight: 700; color: var(--accent); }
 .tok-strong { font-weight: 700; }
 .tok-emphasis { font-style: italic; }

@@ -106,3 +106,10 @@ public class EditorialNote
     public string Comment { get; set; } = "";
     public string? Category { get; set; }
 }
+
+/// <summary>A word the proofreader should accept. The id is the word exactly as spelled.</summary>
+public class DictionaryWord
+{
+    public string Id { get; set; } = "";
+    public DateTimeOffset CreatedAt { get; set; }
+}

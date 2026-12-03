@@ -1,0 +1,74 @@
+@page "/dictionary"
+@inject DictionaryService Words
+
+<PageTitle>Dictionary · BlogWeaver</PageTitle>
+
+<div class="page narrow">
+    <div class="page-head">
+        <h1>Dictionary</h1>
+    </div>
+
+    <p class="muted">Words the proofreader accepts as spelled. Capitalisation matters. Changes apply the next time a draft is opened.</p>
+    @if (_message is not null)
+    {
+        <p class="banner">@_message</p>
+    }
+
+    <form class="filters" @onsubmit="Add">
+        <input placeholder="New word" aria-label="New word" @bind="_newWord" />
+        <button class="button" type="submit">Add</button>
+    </form>
+
+    @if (_words.Count == 0)
+    {
+        <div class="empty"><p>No words yet. Use “Add to dictionary” on a flagged word while editing, or add one here.</p></div>
+    }
+    else
+    {
+        <table class="list">
+            <thead><tr><th>Word</th><th>Added</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var word in _words)
+                {
+                    <tr>
+                        <td>@word.Id</td>
+                        <td>@word.CreatedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                        <td class="row-actions">
+                            <button class="button small" @onclick="() => Remove(word.Id)">Remove</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+@code {
+    private List<DictionaryWord> _words = [];
+    private string _newWord = "";
+    private string? _message;
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private async Task Load() => _words = await Words.ListAsync();
+
+    private async Task Add()
+    {
+        if (DictionaryService.Normalize(_newWord) is null)
+        {
+            _message = string.IsNullOrWhiteSpace(_newWord) ? null : "Enter a single word, without spaces.";
+            return;
+        }
+        var added = await Words.AddAsync(_newWord);
+        _message = added is null ? "That word is already in the dictionary." : null;
+        _newWord = "";
+        await Load();
+    }
+
+    private async Task Remove(string word)
+    {
+        await Words.RemoveAsync(word);
+        _message = null;
+        await Load();
+    }
+}

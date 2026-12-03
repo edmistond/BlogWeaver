@@ -1,6 +1,7 @@
 @page "/drafts/{Id:guid}"
 @implements IAsyncDisposable
 @inject DraftService Drafts
+@inject DictionaryService Dictionary
 @inject BlogRepository Repo
 @inject MarkdownRenderer Markdown
 @inject NavigationManager Nav
@@ -61,6 +62,10 @@ else
         {
             <div class="banner @_noticeTone">
                 <span>@_notice</span>
+                @if (_undoWord is not null)
+                {
+                    <button class="button small" @onclick="UndoAddToDictionary">Undo</button>
+                }
                 <button class="button small" @onclick="() => _notice = null">Dismiss</button>
             </div>
         }
@@ -268,6 +273,7 @@ else
     private Panel _panel;
     private string? _notice;
     private string _noticeTone = "";
+    private string? _undoWord;
     private bool _confirmDelete;
 
     // Saving
@@ -342,7 +348,7 @@ else
             }
 
             _editor = await _module.InvokeAsync<IJSObjectReference>("createEditor", _editorHost, _previewHost, _self,
-                new { draftId = _draft.Id, text = _draft.Body, html = Markdown.ToHtml(_draft.Body) });
+                new { draftId = _draft.Id, text = _draft.Body, html = Markdown.ToHtml(_draft.Body), dictionary = await Dictionary.WordsAsync() });
             if (_buffer is not null) StateHasChanged();
         }
         catch (JSDisconnectedException) { }
@@ -584,6 +590,32 @@ else
     {
         _notice = message;
         _noticeTone = warn ? "warn" : "";
+        _undoWord = null;
+    }
+
+    // ---------- Proofreading ----------
+
+    /// <summary>Called by the editor when "Add to dictionary" is chosen on a flagged word.</summary>
+    [JSInvokable]
+    public async Task OnAddToDictionary(string word)
+    {
+        var added = await Dictionary.AddAsync(word);
+        if (added is null) return;
+        Notify($"Added “{added}” to the dictionary.");
+        _undoWord = added;
+        StateHasChanged();
+    }
+
+    private async Task UndoAddToDictionary()
+    {
+        if (_undoWord is not { } word) return;
+        await Dictionary.RemoveAsync(word);
+        Notify($"Removed “{word}” from the dictionary.");
+        try
+        {
+            if (_editor is not null) await _editor.InvokeVoidAsync("setDictionary", await Dictionary.WordsAsync());
+        }
+        catch (JSDisconnectedException) { }
     }
 
     // ---------- Export ----------

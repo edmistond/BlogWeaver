@@ -57,6 +57,10 @@ Moving to another machine: copy `blogweaver.db` from the data folder while the a
 - `editor/` – source for the CodeMirror bundle. The built file is committed at
   `src/BlogWeaver/wwwroot/editor/editor.js`; rebuild with `npm install && npm run build` in
   `editor/` only when changing the editor.
+  The build also copies Harper's WebAssembly binary (about 20 MB) to
+  `src/BlogWeaver/wwwroot/editor/harper.wasm`. Proofreading in the editor needs that file; without
+  it the editor still works and falls back to the browser's spellcheck. Words accepted with
+  "Add to dictionary" are stored in the database and managed on the Dictionary page.
 - `tests/BlogWeaver.Tests` – run with `dotnet test`. Set `BLOGWEAVER_TEST_POSTS` to a posts folder
   to check that every real post round-trips unchanged.
 
