@@ -72,4 +72,10 @@ Moving to another machine: copy `blogweaver.db` from the data folder while the a
   in `Program.cs`.
 - **Editorial feedback from an agent.** `IEditorialReviewer` and the `EditorialFeedback` document
   type mark where it will plug in.
+- **Turning proofreading rules off.** "Ignore" only dismisses one flag in one post. Harper names
+  the rule behind each flag (`organizedLints`, e.g. `UseTitleCase`) and `setLintConfig` switches a
+  rule off, so the plan is: "Turn off this rule" app-wide (stored in the database, with a page to
+  switch rules back on) and per post (stored on the draft, listed in Details), plus a per-post
+  "on" override for a rule that is off app-wide. The tooltip will need a "More…" row for the
+  less common actions.
 - Images, git commit and push from the app, and a phone layout.
