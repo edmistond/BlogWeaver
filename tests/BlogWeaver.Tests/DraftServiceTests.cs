@@ -187,4 +187,23 @@ public sealed class DraftServiceTests : IAsyncLifetime
         Assert.Equal(SyncState.InSync, _drafts.SyncStateOf(draft));
         Assert.StartsWith("---\ntitle: \"Brand New\"\ndate: 2026-12-02T", File.ReadAllText(path));
     }
+
+    [Fact]
+    public async Task Proofreading_choices_are_saved_and_follow_a_duplicate()
+    {
+        var draft = await _drafts.CreateAsync();
+        draft.AllowedWords.Add("craptions");
+        draft.IgnoredLints = "{\"context_hashes\":[15416185960727070453]}";
+        await _drafts.SaveAsync(draft);
+
+        var loaded = await _drafts.GetAsync(draft.Id);
+        Assert.Equal(["craptions"], loaded!.AllowedWords);
+        Assert.Equal(draft.IgnoredLints, loaded.IgnoredLints);
+
+        var copy = await _drafts.DuplicateAsync(loaded);
+        copy.AllowedWords.Add("other");
+        Assert.Equal(["craptions", "other"], copy.AllowedWords);
+        Assert.Equal(["craptions"], loaded.AllowedWords);
+        Assert.Equal(draft.IgnoredLints, copy.IgnoredLints);
+    }
 }

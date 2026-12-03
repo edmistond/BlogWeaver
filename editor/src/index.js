@@ -8,7 +8,7 @@ import { syntaxHighlighting, indentOnInput } from "@codemirror/language";
 import { search, searchKeymap } from "@codemirror/search";
 import { classHighlighter } from "@lezer/highlight";
 import hljs from "highlight.js/lib/common";
-import { proofreading, setDictionary } from "./proofread.js";
+import { proofreading, setWords, setIgnored } from "./proofread.js";
 
 const PUSH_DELAY_MS = 250;
 const RETRY_DELAY_MS = 2000;
@@ -126,10 +126,13 @@ export function createEditor(host, preview, dotnet, options) {
         EditorView.lineWrapping,
         nativeSpellcheck.of(contentAttrs(true)),
         proofreading({
-          dictionary: options.dictionary ?? [],
+          words: options.words ?? [],
+          ignored: options.ignoredLints ?? null,
           isActive: () => !destroyed,
           onReady: () => view.dispatch({ effects: nativeSpellcheck.reconfigure(contentAttrs(false)) }),
           onAddWord: (word) => dotnet.invokeMethodAsync("OnAddToDictionary", word),
+          onAllowWord: (word) => dotnet.invokeMethodAsync("OnAllowWordInPost", word),
+          onIgnore: (json) => dotnet.invokeMethodAsync("OnIgnoredLintsChanged", json),
         }),
         markdown({ base: markdownLanguage }),
         syntaxHighlighting(classHighlighter),
@@ -180,9 +183,13 @@ export function createEditor(host, preview, dotnet, options) {
     applyText(text) {
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
     },
-    /** Replaces the proofreader's personal dictionary (a word was removed) and re-checks. */
-    setDictionary(words) {
-      return setDictionary(view, words);
+    /** Replaces the words the proofreader accepts (one was removed) and re-checks. */
+    setWords(words) {
+      return setWords(view, words);
+    },
+    /** Replaces this post's dismissed issues (Harper's export, or null for none) and re-checks. */
+    setIgnoredLints(json) {
+      return setIgnored(view, json);
     },
     /** The server saved everything up to `savedSeq`. */
     markSaved(savedSeq) {

@@ -247,6 +247,11 @@ dl.facts.compact { font-size: 0.87rem; margin-top: 1rem; }
 .side-panel label.check { display: inline-flex; color: var(--text); }
 .hint { font-size: 0.87rem; color: var(--muted); margin: 0 0 0.8rem; }
 .hint.warn, .checks .warn { color: var(--warn); }
+.side-panel .field .sub { display: block; margin-top: 0.3rem; }
+.side-panel .field .hint { margin: 0; }
+.word-list { list-style: none; margin: 0.2rem 0 0.5rem; padding: 0; }
+.word-list li { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.15rem 0; color: var(--text); }
+.word-list li > span { overflow-wrap: anywhere; }
 .checks { padding-left: 1.1rem; margin: 0 0 0.8rem; font-size: 0.9rem; }
 .panel-foot { display: flex; gap: 0.5rem; margin-top: 1.25rem; }
 details { margin-bottom: 0.8rem; }

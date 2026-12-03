@@ -62,9 +62,9 @@ else
         {
             <div class="banner @_noticeTone">
                 <span>@_notice</span>
-                @if (_undoWord is not null)
+                @if (_undo is not null)
                 {
-                    <button class="button small" @onclick="UndoAddToDictionary">Undo</button>
+                    <button class="button small" @onclick="Undo">Undo</button>
                 }
                 <button class="button small" @onclick="() => _notice = null">Dismiss</button>
             </div>
@@ -112,6 +112,32 @@ else
                     <label>Permalink <span class="muted">(optional)</span>
                         <input value="@_draft.Permalink" @onchange="e => Set(() => _draft.Permalink = NullIfEmpty(Text(e)))" />
                     </label>
+                    @if (_draft.AllowedWords.Count > 0 || IgnoredCount > 0)
+                    {
+                        <div class="field">
+                            <span>Proofreading</span>
+                            @if (_draft.AllowedWords.Count > 0)
+                            {
+                                <span class="sub">Words allowed in this post</span>
+                                <ul class="word-list">
+                                    @foreach (var word in _draft.AllowedWords.Order(StringComparer.OrdinalIgnoreCase).ToList())
+                                    {
+                                        <li>
+                                            <span>@word</span>
+                                            <button class="button small" title="Flag this word again in this post" aria-label="Remove @word" @onclick="() => DisallowWord(word)">Remove</button>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                            @if (IgnoredCount > 0)
+                            {
+                                <span class="row">
+                                    <span class="hint">@IgnoredCount ignored issue@(IgnoredCount == 1 ? "" : "s")</span>
+                                    <button class="button small" type="button" @onclick="ClearIgnoredLints">Clear</button>
+                                </span>
+                            }
+                        </div>
+                    }
                     <dl class="facts compact">
                         <dt>Created</dt><dd>@Ui.Stamp(_draft.CreatedAt)</dd>
                         <dt>File</dt><dd>@(_draft.SourcePath ?? "none yet")</dd>
@@ -273,7 +299,7 @@ else
     private Panel _panel;
     private string? _notice;
     private string _noticeTone = "";
-    private string? _undoWord;
+    private Func<Task>? _undo;
     private bool _confirmDelete;
 
     // Saving
@@ -348,7 +374,7 @@ else
             }
 
             _editor = await _module.InvokeAsync<IJSObjectReference>("createEditor", _editorHost, _previewHost, _self,
-                new { draftId = _draft.Id, text = _draft.Body, html = Markdown.ToHtml(_draft.Body), dictionary = await Dictionary.WordsAsync() });
+                new { draftId = _draft.Id, text = _draft.Body, html = Markdown.ToHtml(_draft.Body), words = await ProofreadWords(), ignoredLints = _draft.IgnoredLints });
             if (_buffer is not null) StateHasChanged();
         }
         catch (JSDisconnectedException) { }
@@ -590,7 +616,24 @@ else
     {
         _notice = message;
         _noticeTone = warn ? "warn" : "";
-        _undoWord = null;
+        _undo = null;
+    }
+
+    /// <summary>A notice for something the proofreader was told, with a way to take it back.</summary>
+    private void NotifyWithUndo(string message, string undone, Func<Task> undo)
+    {
+        Notify(message);
+        _undo = async () =>
+        {
+            await undo();
+            Notify(undone);
+        };
+        StateHasChanged();
+    }
+
+    private async Task Undo()
+    {
+        if (_undo is { } undo) await undo();
     }
 
     // ---------- Proofreading ----------
@@ -601,19 +644,66 @@ else
     {
         var added = await Dictionary.AddAsync(word);
         if (added is null) return;
-        Notify($"Added “{added}” to the dictionary.");
-        _undoWord = added;
-        StateHasChanged();
+        NotifyWithUndo($"Added “{added}” to the dictionary.", $"Removed “{added}” from the dictionary.", async () =>
+        {
+            await Dictionary.RemoveAsync(added);
+            await PushProofreadWords();
+        });
     }
 
-    private async Task UndoAddToDictionary()
+    /// <summary>Called by the editor when "Allow in this post" is chosen on a flagged word.</summary>
+    [JSInvokable]
+    public void OnAllowWordInPost(string word)
     {
-        if (_undoWord is not { } word) return;
-        await Dictionary.RemoveAsync(word);
-        Notify($"Removed “{word}” from the dictionary.");
+        if (_draft is null || DictionaryService.Normalize(word) is not { } allowed || _draft.AllowedWords.Contains(allowed)) return;
+        Set(() => _draft.AllowedWords.Add(allowed));
+        NotifyWithUndo($"“{allowed}” is allowed in this post.", $"“{allowed}” is no longer allowed in this post.", () => DisallowWord(allowed));
+    }
+
+    /// <summary>Called by the editor after "Ignore" is chosen, with Harper's updated export.</summary>
+    [JSInvokable]
+    public void OnIgnoredLintsChanged(string json)
+    {
+        if (_draft is null) return;
+        var before = _draft.IgnoredLints;
+        Set(() => _draft.IgnoredLints = json);
+        NotifyWithUndo("Ignored that issue in this post.", "That issue is no longer ignored.", () => SetIgnoredLints(before));
+    }
+
+    private async Task DisallowWord(string word)
+    {
+        Set(() => _draft!.AllowedWords.Remove(word));
+        await PushProofreadWords();
+    }
+
+    private async Task SetIgnoredLints(string? json)
+    {
+        Set(() => _draft!.IgnoredLints = json);
         try
         {
-            if (_editor is not null) await _editor.InvokeVoidAsync("setDictionary", await Dictionary.WordsAsync());
+            if (_editor is not null) await _editor.InvokeVoidAsync("setIgnoredLints", json);
+        }
+        catch (JSDisconnectedException) { }
+    }
+
+    private async Task ClearIgnoredLints()
+    {
+        await SetIgnoredLints(null);
+        Notify("Cleared the ignored issues for this post.");
+    }
+
+    /// <summary>How many issues are ignored in this post. Each one is a number in Harper's export.</summary>
+    private int IgnoredCount => _draft?.IgnoredLints is { } json ? System.Text.RegularExpressions.Regex.Count(json, @"\d+") : 0;
+
+    /// <summary>Everything the proofreader should accept here: the dictionary plus this post's words.</summary>
+    private async Task<List<string>> ProofreadWords() =>
+        (await Dictionary.WordsAsync()).Union(_draft?.AllowedWords ?? []).ToList();
+
+    private async Task PushProofreadWords()
+    {
+        try
+        {
+            if (_editor is not null) await _editor.InvokeVoidAsync("setWords", await ProofreadWords());
         }
         catch (JSDisconnectedException) { }
     }

@@ -43,6 +43,12 @@ async function replaceWords(instance, words) {
   if (words.length > 0) await instance.importWords(words);
 }
 
+/** `json` is Harper's own export. It is never parsed here: its hashes do not fit a JS number. */
+async function replaceIgnored(instance, json) {
+  await instance.clearIgnoredLints();
+  if (json) await instance.importIgnoredLints(json);
+}
+
 function free(...objects) {
   for (const object of objects) {
     try {
@@ -66,22 +72,29 @@ function suggestionAction(suggestion) {
 }
 
 /**
- * The CodeMirror extension. `dictionary` is the personal word list; `onReady` runs once Harper has
- * produced its first result; `onAddWord(word)` stores a word the user chose to accept.
+ * The CodeMirror extension. `words` are the accepted words (app-wide and this post's) and
+ * `ignored` is this post's dismissed issues. `onReady` runs once Harper has produced its first
+ * result. `onAddWord(word)` and `onAllowWord(word)` store a word for the whole app or this post;
+ * `onIgnore(json)` stores the post's dismissed issues after one is added.
  */
-export function proofreading({ dictionary, isActive, onReady, onAddWord }) {
+export function proofreading({ words, ignored, isActive, onReady, onAddWord, onAllowWord, onIgnore }) {
   let prepared = null;
   let announced = false;
+  let held = [];
 
   const source = async (view) => {
     const instance = await loadHarper();
     if (!instance || !isActive()) return [];
-    // Every editor starts from the stored word list, so removals made elsewhere take effect.
-    prepared ??= replaceWords(instance, dictionary);
+    // Harper is shared by every draft opened in this tab, so each editor starts by replacing
+    // its words and dismissed issues with the ones stored for this post.
+    prepared ??= replaceWords(instance, words).then(() => replaceIgnored(instance, ignored));
     await prepared;
 
     const text = view.state.doc.toString();
     const lints = await instance.lint(text, { language: "markdown" });
+    // The previous run's results were kept alive for their "Ignore" actions; they are stale now.
+    free(...held);
+    held = lints;
     const diagnostics = [];
     for (const lint of lints) {
       const span = lint.span();
@@ -93,16 +106,23 @@ export function proofreading({ dictionary, isActive, onReady, onAddWord }) {
       if (SPELLING_KINDS.has(kind)) {
         const word = text.slice(from, to);
         if (word.length > 0 && !/\s/.test(word)) {
-          actions.push({
-            name: "Add to dictionary",
-            apply: async (target) => {
-              await instance.importWords([word]);
-              recheck(target);
-              await onAddWord(word);
-            },
-          });
+          const accept = (store) => async (target) => {
+            await instance.importWords([word]);
+            recheck(target);
+            await store(word);
+          };
+          actions.push({ name: "Add to dictionary", apply: accept(onAddWord) });
+          actions.push({ name: "Allow in this post", apply: accept(onAllowWord) });
         }
       }
+      actions.push({
+        name: "Ignore",
+        apply: async (target) => {
+          await instance.ignoreLint(text, lint);
+          recheck(target);
+          await onIgnore(await instance.exportIgnoredLints());
+        },
+      });
       if (to <= text.length && from <= to) {
         diagnostics.push({
           from,
@@ -113,7 +133,7 @@ export function proofreading({ dictionary, isActive, onReady, onAddWord }) {
           actions,
         });
       }
-      free(span, ...suggestions, lint);
+      free(span, ...suggestions);
     }
 
     if (!announced && isActive()) {
@@ -130,10 +150,18 @@ export function proofreading({ dictionary, isActive, onReady, onAddWord }) {
   });
 }
 
-/** Replaces the personal dictionary on the running Harper instance and re-checks the document. */
-export async function setDictionary(view, words) {
+/** Replaces the accepted words on the running Harper instance and re-checks the document. */
+export async function setWords(view, words) {
   const instance = await loadHarper();
   if (!instance) return;
   await replaceWords(instance, words);
+  recheck(view);
+}
+
+/** Replaces the dismissed issues (null for none) and re-checks the document. */
+export async function setIgnored(view, json) {
+  const instance = await loadHarper();
+  if (!instance) return;
+  await replaceIgnored(instance, json);
   recheck(view);
 }

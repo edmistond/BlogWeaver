@@ -44,6 +44,17 @@ public class Draft
     public string NewLine { get; set; } = "\n";
 
     public DateTimeOffset? LastExportedAt { get; set; }
+
+    // --- Proofreading choices for this post only. Not part of the exported file. ---
+
+    /// <summary>Words the proofreader accepts in this post, on top of the app-wide dictionary.</summary>
+    public List<string> AllowedWords { get; set; } = [];
+
+    /// <summary>
+    /// Individual issues dismissed in this post, as exported by Harper. Opaque: it holds 64-bit
+    /// hashes that JavaScript cannot parse as numbers, so it is passed around as text, unread.
+    /// </summary>
+    public string? IgnoredLints { get; set; }
 }
 
 public enum RevisionReason

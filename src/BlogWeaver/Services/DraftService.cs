@@ -95,6 +95,8 @@ public sealed class DraftService(IDocumentStore store, BlogRepository repo, Time
             RawFrontmatter = source.RawFrontmatter,
             BodySeparator = source.BodySeparator,
             NewLine = source.NewLine,
+            AllowedWords = [.. source.AllowedWords],
+            IgnoredLints = source.IgnoredLints,
         };
         await SaveAsync(copy, ct: ct);
         return copy;
