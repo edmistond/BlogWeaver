@@ -9,6 +9,7 @@ import { search, searchKeymap } from "@codemirror/search";
 import { classHighlighter } from "@lezer/highlight";
 import hljs from "highlight.js/lib/common";
 import { proofreading, setWords, setIgnored } from "./proofread.js";
+import { footnoteCommand, footnoteDialog } from "./footnotes.js";
 
 const PUSH_DELAY_MS = 250;
 const RETRY_DELAY_MS = 2000;
@@ -115,6 +116,10 @@ export function createEditor(host, preview, dotnet, options) {
   const contentAttrs = (spellcheck) =>
     EditorView.contentAttributes.of({ spellcheck: String(spellcheck), autocapitalize: "sentences" });
 
+  const footnotes = footnoteDialog(() => {
+    if (!destroyed) view.focus();
+  });
+
   const view = new EditorView({
     parent: host,
     state: EditorState.create({
@@ -142,6 +147,7 @@ export function createEditor(host, preview, dotnet, options) {
           { key: "Mod-b", run: toggleWrap("**") },
           { key: "Mod-i", run: toggleWrap("_") },
           { key: "Mod-k", run: insertLink },
+          { key: "Mod-Alt-f", run: footnoteCommand(footnotes.ask), preventDefault: true },
           ...markdownKeymap,
           ...searchKeymap,
           ...historyKeymap,
@@ -202,6 +208,7 @@ export function createEditor(host, preview, dotnet, options) {
       destroyed = true;
       clearTimeout(timer);
       scroller.removeEventListener("scroll", syncScroll);
+      footnotes.destroy();
       view.destroy();
     },
   };
